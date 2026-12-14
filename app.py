@@ -142,22 +142,67 @@ else:
     btn_cursor = "pointer"
     btn_opacity = "1.0"
 
-st.markdown(
-    f"""
-    <style>
-    div.stButton > button[kind="primary"] {{
-        background-color: {btn_bg} !important;
-        color: white !important;
-        font-size: 15px !important;
-        font-weight: bold !important;
-        padding: 8px 20px !important;
-        border-radius: 8px !important;
-        border: none !important;
-        cursor: {btn_cursor} !important;
-        opacity: {btn_opacity} !important;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        transition: 0.3s;
-        width: auto !important;
-    }}
-    div.stButton > button[kind="primary"]:hover {{
-        background
+primary_btn_css = """
+<style>
+div.stButton > button[kind="primary"] {
+    background-color: __BG__ !important;
+    color: white !important;
+    font-size: 15px !important;
+    font-weight: bold !important;
+    padding: 8px 20px !important;
+    border-radius: 8px !important;
+    border: none !important;
+    cursor: __CURSOR__ !important;
+    opacity: __OPACITY__ !important;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    transition: 0.3s;
+    width: auto !important;
+}
+div.stButton > button[kind="primary"]:hover {
+    background-color: __HOVER__ !important;
+}
+</style>
+""".replace("__BG__", btn_bg).replace("__CURSOR__", btn_cursor).replace("__OPACITY__", btn_opacity).replace("__HOVER__", btn_hover)
+
+st.markdown(primary_btn_css, unsafe_allow_html=True)
+
+st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
+run_clicked = st.button("🚀 確認並開始彙整", type="primary", disabled=not has_input)
+
+# 只有在三個檔案皆已上傳，且使用者點擊了確認按鈕後才執行彙整
+if uploaded_sales is not None and uploaded_members is not None and uploaded_template is not None:
+    if run_clicked:
+        try:
+            # 通用檔案讀取函數
+            def safe_read_file(uploaded_file):
+                try:
+                    uploaded_file.seek(0)
+                    dfs = pd.read_html(uploaded_file)
+                    if dfs and len(dfs) > 0:
+                        return dfs[0]
+                except Exception:
+                    pass
+                try:
+                    uploaded_file.seek(0)
+                    return pd.read_excel(uploaded_file, engine='openpyxl')
+                except Exception:
+                    pass
+                try:
+                    uploaded_file.seek(0)
+                    return pd.read_excel(uploaded_file, engine='xlrd')
+                except Exception:
+                    pass
+                uploaded_file.seek(0)
+                content = uploaded_file.read()
+                return pd.read_html(content.decode('utf-8', errors='ignore'))[0]
+
+            # 讀取三個檔案
+            df_sales = safe_read_file(uploaded_sales)
+            df_members = safe_read_file(uploaded_members)
+            df_template = pd.read_excel(uploaded_template, engine='openpyxl')
+
+            template_columns = df_template.columns.tolist()
+
+            # 清理銷售資料
+            df_sales['會員編號'] = df_sales['會員編號'].astype(str).str.replace('="', '').str.replace('"', '').str.strip()
+            df_sales['產品編號'] = df_sales['產品編號'].astype(str).str.replace('="', '').str.replace
