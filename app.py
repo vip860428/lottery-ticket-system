@@ -11,7 +11,7 @@ st.markdown("請上傳 **會員銷售業績**、**會員管理** 以及 **抽獎
 # 上傳區按鈕樣式：淺藍色底色（不套用圓形）
 st.markdown("""
 <style>
-/* 上傳檔案按鈕（Browse files）維持方角／微圓角淺藍色底色 */
+/* 上傳檔案按鈕維持淺藍色底色 */
 div[data-testid="stFileUploader"] button {
     background-color: #E0F2FE !important;
     color: #0369A1 !important;
@@ -142,19 +142,22 @@ else:
     btn_cursor = "pointer"
     btn_opacity = "1.0"
 
-st.markdown(f"""
-<style>
-/* 確認並開始彙整按鈕（左下方精巧尺寸 + 動態防呆色彩） */
-div.stButton > button[kind="primary"] {{
-    background-color: {btn_bg} !important;
-    color: white !important;
-    font-size: 15px !important;
-    font-weight: bold !important;
-    padding: 8px 20px !important;
-    border-radius: 8px !important;
-    border: none !important;
-    cursor: {btn_cursor} !important;
-    opacity: {btn_opacity} !important;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-    transition: 0.3s;
-    width
+st.markdown(
+    f"""
+    <style>
+    div.stButton > button[kind="primary"] {{
+        background-color: {btn_bg} !important;
+        color: white !important;
+        font-size: 15px !important;
+        font-weight: bold !important;
+        padding: 8px 20px !important;
+        border-radius: 8px !important;
+        border: none !important;
+        cursor: {btn_cursor} !important;
+        opacity: {btn_opacity} !important;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        transition: 0.3s;
+        width: auto !important;
+    }}
+    div.stButton > button[kind="primary"]:hover {{
+        background
