@@ -6,7 +6,7 @@ import io
 st.set_page_config(page_title="會員抽獎券數據整理系統", layout="wide")
 
 st.title("🎟️ 會員銷售業績與抽獎券資料整理系統")
-st.markdown("請上傳 **會員銷售業績**、**會員管理** 以及 **抽獎券格式** 樣板檔案，並輸入指定產品編號後點擊確認，系統將自動比對並產出對應的抽獎券檔案。")
+st.markdown("請上傳 **會員銷售業績**、**會員管理** 以及 **抽獎券格式** 樣板檔案，設定條件一各組張數與對應產品編號後點擊確認，系統將自動比對並產出對應的抽獎券檔案。")
 
 # 1. 檔案上傳區塊
 col1, col2, col3 = st.columns(3)
@@ -17,29 +17,114 @@ with col2:
 with col3:
     uploaded_template = st.file_uploader("3️⃣ 上傳【抽獎券格式】樣板(.xlsx)", type=["xlsx"])
 
-# 2. 條件設定：文字框與動態防呆按鈕
+# 2. 條件設定：動態雙欄規則列（張數 + 對應產品編號）+ 藍色圓形白色加號按鈕
 st.subheader("⚙️ 條件設定")
+st.markdown("【條件一】設定每組產品對應的抽獎券張數（每單位數量 × 設定張數；多個產品編號可用逗號、半形分號或換行分隔）：")
 
-# 文字框輸入
-specified_pids_input = st.text_area(
-    "【條件一】請輸入指定的產品編號（多個請用逗號、半形分號或換行分隔）",
-    value="",
-    placeholder="請輸入產品編號",
-    help="若訂單中包含此指定產品編號，將依據該筆對應的數量直接換算為抽獎券張數，且該筆金額會從訂單總金額中扣除後再計算條件二、三。"
-)
+if "pid_rules" not in st.session_state:
+    st.session_state.pid_rules = [
+        {"tickets": 1, "pids": ""}
+    ]
 
-# 檢查是否有輸入內容
-has_input = bool(specified_pids_input and specified_pids_input.strip())
+# 樣式設定：
+# 1) 藍色圓底白色「＋」新增列按鈕
+# 2) 動態防呆「確認並開始彙整」按鈕
+st.markdown("""
+<style>
+/* 針對新增列按鈕（藍色圓形 + 白色加號） */
+div[data-testid="stHorizontalBlock"] button[kind="secondary"] {
+    border-radius: 50% !important;
+    width: 42px !important;
+    height: 42px !important;
+    min-width: 42px !important;
+    padding: 0 !important;
+    background-color: #2563EB !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    font-size: 24px !important;
+    font-weight: bold !important;
+    line-height: 1 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35) !important;
+    transition: 0.2s !important;
+}
+div[data-testid="stHorizontalBlock"] button[kind="secondary"]:hover {
+    background-color: #1D4ED8 !important;
+    color: #FFFFFF !important;
+    transform: scale(1.05);
+}
+</style>
+""", unsafe_allow_html=True)
 
-# 動態 CSS：依據是否有輸入內容來改變按鈕顏色與點選狀態
+# 逐列渲染「設定張數」與「對應產品編號」
+for idx, rule in enumerate(st.session_state.pid_rules):
+    r_col1, r_col2, r_col3 = st.columns([1.2, 6.8, 1.2])
+    with r_col1:
+        ticket_val = st.number_input(
+            f"第 {idx + 1} 組張數",
+            min_value=1,
+            step=1,
+            value=int(rule.get("tickets", 1)),
+            key=f"rule_tickets_{idx}",
+            help="此組產品每 1 單位數量對應的抽獎券張數（例如輸入 1 或 7）"
+        )
+        st.session_state.pid_rules[idx]["tickets"] = int(ticket_val)
+
+    with r_col2:
+        pids_val = st.text_input(
+            f"第 {idx + 1} 組對應產品編號",
+            value=rule.get("pids", ""),
+            placeholder="請輸入產品編號",
+            key=f"rule_pids_{idx}",
+            help="可輸入單一或多組產品編號（以逗號、分號或換行分隔）"
+        )
+        st.session_state.pid_rules[idx]["pids"] = pids_val
+
+    with r_col3:
+        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        # 若超過 1 列，提供移除該列的精巧按鈕
+        if len(st.session_state.pid_rules) > 1:
+            if st.button("移除", key=f"remove_rule_{idx}"):
+                st.session_state.pid_rules.pop(idx)
+                st.rerun()
+
+# 藍色圓底白色「＋」號按鈕（新增一列）
+add_col_btn, add_col_hint = st.columns([0.8, 10])
+with add_col_btn:
+    add_clicked = st.button("＋", key="add_rule_btn", help="點擊新增一組張數與產品編號設定列")
+with add_col_hint:
+    st.markdown("<div style='padding-top: 8px; color: #4B5563; font-size: 14px;'>點擊左側 <b>＋</b> 新增一列張數與產品編號設定</div>", unsafe_allow_html=True)
+
+if add_clicked:
+    st.session_state.pid_rules.append({"tickets": 1, "pids": ""})
+    st.rerun()
+
+# 解析所有有效規則，並檢查是否至少有一組輸入了產品編號
+pid_to_mult = {}
+all_rule_pids = set()
+valid_rule_count = 0
+
+for rule in st.session_state.pid_rules:
+    mult = int(rule.get("tickets", 1))
+    raw_pids = rule.get("pids", "")
+    parsed = [p.strip() for p in str(raw_pids).replace("\n", ",").replace(";", ",").split(",") if p.strip()]
+    if parsed:
+        valid_rule_count += 1
+        for p in parsed:
+            pid_to_mult[p] = mult
+            all_rule_pids.add(p)
+
+has_input = valid_rule_count > 0
+
+# 動態 CSS：未輸入為紅色不可點選；已輸入為綠色可點選
 if not has_input:
-    # 未輸入：紅色、禁用
     btn_bg = "#EF4444"
     btn_hover = "#DC2626"
     btn_cursor = "not-allowed"
     btn_opacity = "0.7"
 else:
-    # 已輸入：綠色、可點選
     btn_bg = "#10B981"
     btn_hover = "#059669"
     btn_cursor = "pointer"
@@ -47,8 +132,8 @@ else:
 
 st.markdown(f"""
 <style>
-/* 縮小按鈕並靠左，呈現動態防呆色彩 */
-div.stButton > button {{
+/* 確認並開始彙整按鈕（左下方精巧尺寸 + 動態防呆色彩） */
+div.stButton > button[kind="primary"] {{
     background-color: {btn_bg} !important;
     color: white !important;
     font-size: 15px !important;
@@ -62,23 +147,18 @@ div.stButton > button {{
     transition: 0.3s;
     width: auto !important;
 }}
-div.stButton > button:hover {{
+div.stButton > button[kind="primary"]:hover {{
     background-color: {btn_hover} !important;
 }}
 </style>
 """, unsafe_allow_html=True)
 
-# 建立精巧的確認按鈕（放在左下方）
-run_clicked = st.button("🚀 確認並開始彙整", disabled=not has_input)
+st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
+run_clicked = st.button("🚀 確認並開始彙整", type="primary", disabled=not has_input)
 
-# 只有在三個檔案皆已上傳，且使用者點擊了已解鎖的確認按鈕後才執行統整
+# 只有在三個檔案皆已上傳，且使用者點擊了確認按鈕後才執行彙整
 if uploaded_sales is not None and uploaded_members is not None and uploaded_template is not None:
     if run_clicked:
-        # 將輸入的產品編號解析成列表
-        specified_pids = [
-            pid.strip() for pid in specified_pids_input.replace('\n', ',').replace(';', ',').split(',') if pid.strip()
-        ]
-
         try:
             # 通用檔案讀取函數
             def safe_read_file(uploaded_file):
@@ -107,7 +187,7 @@ if uploaded_sales is not None and uploaded_members is not None and uploaded_temp
             df_sales = safe_read_file(uploaded_sales)
             df_members = safe_read_file(uploaded_members)
             df_template = pd.read_excel(uploaded_template, engine='openpyxl')
-            
+
             template_columns = df_template.columns.tolist()
 
             # 清理銷售資料
@@ -122,7 +202,7 @@ if uploaded_sales is not None and uploaded_members is not None and uploaded_temp
 
             # 清理會員管理資料
             df_members['會員編號'] = df_members['會員編號'].astype(str).str.replace('="', '').str.replace('"', '').str.strip()
-            
+
             id_col = next((c for c in df_members.columns if '身份證' in c or '身分證' in c), None)
             phone_col = next((c for c in df_members.columns if '手機' in c or '電話' in c), None)
 
@@ -139,13 +219,15 @@ if uploaded_sales is not None and uploaded_members is not None and uploaded_temp
             # ---------------------------------------------------------
             # 核心邏輯計算
             # ---------------------------------------------------------
-            
-            # 1. 【條件一】：指定產品編號 -> 數量即為張數
-            df_cond1 = df_sales[df_sales['產品編號'].isin(specified_pids)].copy()
-            summary_cond1 = df_cond1.groupby(['會員編號', '會員名稱'])['數量'].sum().reset_index()
-            summary_cond1.rename(columns={'數量': 'cond1_tickets'}, inplace=True)
 
-            # 2. 計算每張訂單中屬於指定產品的金額小計總和，並自訂單總金額中扣除
+            # 1. 【條件一】：依各列設定之張數倍率計算（數量 × 對應設定張數）
+            df_cond1 = df_sales[df_sales['產品編號'].isin(all_rule_pids)].copy()
+            df_cond1['rule_tickets'] = df_cond1['數量'] * df_cond1['產品編號'].map(pid_to_mult).fillna(0)
+
+            summary_cond1 = df_cond1.groupby(['會員編號', '會員名稱'])['rule_tickets'].sum().reset_index()
+            summary_cond1.rename(columns={'rule_tickets': 'cond1_tickets'}, inplace=True)
+
+            # 2. 同單金額扣除規則：從「訂購單號」的「訂單總金額」扣除條件一產品的「金額小計」總和
             order_base = df_sales.groupby('訂購單號').agg({
                 '會員編號': 'first',
                 '會員名稱': 'first',
@@ -190,7 +272,7 @@ if uploaded_sales is not None and uploaded_members is not None and uploaded_temp
                 total_cnt = row['抽獎券總共張數']
                 m_id = row['會員編號']
                 m_name = row['會員名稱']
-                
+
                 extra_info = member_info_map.get(m_id, {'身份證字號': '', '手機號碼': ''})
 
                 for _ in range(total_cnt):
@@ -203,7 +285,7 @@ if uploaded_sales is not None and uploaded_members is not None and uploaded_temp
                         row_dict['身份證字號'] = extra_info['身份證字號']
                     if '手機號碼' in row_dict:
                         row_dict['手機號碼'] = extra_info['手機號碼']
-                    
+
                     ticket_rows.append(row_dict)
                     ticket_counter += 1
 
@@ -213,9 +295,9 @@ if uploaded_sales is not None and uploaded_members is not None and uploaded_temp
             # 畫面呈現：下載區在上方，具備淺藍色放大按鈕
             # ---------------------------------------------------------
             st.success("✅ 資料比對與整理完成！")
-            
+
             st.subheader("📥 檔案下載專區")
-            
+
             st.markdown("""
             <style>
             div.stDownloadButton > button {
@@ -276,8 +358,8 @@ if uploaded_sales is not None and uploaded_members is not None and uploaded_temp
             st.error(f"❌ 處理過程發生錯誤：{str(e)}")
     else:
         if not has_input:
-            st.warning("⚠️ 請先在上方輸入產品編號，按鈕解鎖後即可點擊彙整資料。")
+            st.warning("⚠️ 請先在上方至少一組輸入產品編號，按鈕解鎖後即可點擊彙整資料。")
         else:
-            st.info("💡 已輸入產品編號，請點擊左下方的 **「🚀 確認並開始彙整」** 按鈕開始計算。")
+            st.info("💡 已設定張數與產品編號，請點擊左下方的 **「🚀 確認並開始彙整」** 按鈕開始計算。")
 else:
     st.info("💡 請先上傳全部三個檔案（會員銷售業績、會員管理、抽獎券格式樣板）。")
